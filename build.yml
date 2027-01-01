@@ -1,0 +1,23 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build APK
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          mkdir -p out/classes
+          javac -source 8 -target 8 -classpath "$JAR" -d out/classes Main.java
+          "$BT/d8" --min-api 21 --lib "$JAR" --output out out/classes/com/mega/engine/*.class
+          "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o out/unsigned.apk
+          (cd out && zip -q unsigned.apk classes.dex)
+          "$BT/zipalign" -f 4 out/unsigned.apk out/aligned.apk
+          keytool -genkeypair -keystore out/key.jks -storepass android -keypass android -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname CN=dev
+          "$BT/apksigner" sign --ks out/key.jks --ks-pass pass:android --out out/MegaEngine.apk out/aligned.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MegaEngine
+          path: out/MegaEngine.apk
